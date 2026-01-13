@@ -27,6 +27,7 @@ pub struct mach_header {
 }
 
 unsafe extern "C" {
+    // TODO: Should os_log_create and os_release be included here?
     pub unsafe fn os_log_create(subsystem: *const c_char, category: *const c_char) -> os_log_t;
     pub unsafe fn os_release(object: *mut c_void);
 

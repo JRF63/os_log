@@ -10,10 +10,10 @@ pub use sys::{
 };
 
 pub const OS_LOG_TYPE_DEFAULT: u8 = 0x00;
-pub const OS_LOG_TYPE_INFO: u8 = 0x01;
-pub const OS_LOG_TYPE_DEBUG: u8 = 0x02;
+// pub const OS_LOG_TYPE_INFO: u8 = 0x01;
+// pub const OS_LOG_TYPE_DEBUG: u8 = 0x02;
 pub const OS_LOG_TYPE_ERROR: u8 = 0x10;
-pub const OS_LOG_TYPE_FAULT: u8 = 0x11;
+// pub const OS_LOG_TYPE_FAULT: u8 = 0x11;
 
 #[macro_export]
 macro_rules! os_log_call_with_format {
@@ -44,14 +44,26 @@ macro_rules! os_log_call_with_format {
 #[macro_export]
 macro_rules! os_log {
     ($log:expr, $fmt:tt $(, $arg:expr)*) => {
-        $crate::os_log_call_with_format!($crate::_os_log_impl, $log, $crate::OS_LOG_TYPE_DEFAULT, $fmt $(,$arg)*);
+        $crate::os_log_call_with_format!(
+            $crate::_os_log_impl,
+            $log,
+            $crate::OS_LOG_TYPE_DEFAULT,
+            $fmt
+            $(,$arg)*
+        );
     };
 }
 
 #[macro_export]
 macro_rules! os_log_error {
     ($log:expr, $fmt:tt $(, $arg:expr)*) => {
-        $crate::os_log_call_with_format!($crate::_os_log_error_impl, $log, $crate::OS_LOG_TYPE_ERROR, $fmt $(,$arg)*);
+        $crate::os_log_call_with_format!(
+            $crate::_os_log_error_impl,
+            $log,
+            $crate::OS_LOG_TYPE_ERROR,
+            $fmt
+            $(,$arg)*
+        );
     };
 }
 

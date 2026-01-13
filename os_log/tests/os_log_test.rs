@@ -45,3 +45,9 @@ impl Logger {
         }
     }
 }
+
+#[test]
+fn test_logging_error_with_errno() {
+    let mut logger = Logger::new(c"awdldisabler.app", c"daemon");
+    logger.error_with_errno(c"This is a test", 13);
+}

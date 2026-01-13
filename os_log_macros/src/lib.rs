@@ -1,14 +1,17 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+mod format_buffer_size_impl;
+mod format_string_name_impl;
+
+#[proc_macro]
+pub fn unique_format_string_name(_input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    format_string_name_impl::unique_format_string_name().into()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[proc_macro]
+pub fn os_log_format_buffer_size(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    format_buffer_size_impl::os_log_format_buffer_size(input.into()).into()
+}
 
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
+#[proc_macro]
+pub fn os_log_format(_input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    todo!()
 }
