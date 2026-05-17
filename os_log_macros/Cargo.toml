@@ -8,11 +8,15 @@ proc-macro = true
 
 [features]
 # TODO: Remove this default
-default = ["globally_unique_log_string"] 
+default = ["globally_unique_log_string"]
 globally_unique_log_string = []
 
 [dependencies]
-proc-macro2 = "1.0"
-quote = "1.0"
-syn = { version = "2.0", features = ["full"] }
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
 libc = "0.2"
+regex = "1"
+
+# TODO: Make this a part of this crate
+os_log_parse = { path = "../os_log_parse" }

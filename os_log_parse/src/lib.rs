@@ -3,9 +3,9 @@ mod length_modifier;
 mod numerical_fields;
 mod privacy_specifier;
 
-use std::{iter::Peekable, str::CharIndices};
+use std::str::CharIndices;
 
-use crate::{
+pub use crate::{
     conversion_specifier::ConversionSpecifier,
     length_modifier::LengthModifier,
     numerical_fields::{
@@ -20,22 +20,83 @@ pub enum ParseSpecifierError {
     IncompleteSpecifier(usize),
     ZeroForPositionalArg(usize, usize),
     InvalidPosition(usize, usize),
+    InvalidConversionSpecifier(usize),
+    MissingConversionSpecifier,
+    IndexOutOfBounds(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConstantOrArg {
+    Constant(usize),
+    Arg(usize),
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct FormatStringSpecifier {
-    arg_index: Option<usize>,
-    privacy_spec: Option<PrivacySpecifier>,
-    mask_type: Option<String>,
-    field_width: Option<usize>,
-    precision: Option<usize>,
-    vector_num_elts: Option<usize>,
-    length_modifier: Option<LengthModifier>,
+pub struct FormatStringSpecifier {
+    pub arg_index: Option<usize>,
+    pub privacy_spec: Option<PrivacySpecifier>,
+    pub mask_type: Option<String>,
+    pub field_width: Option<ConstantOrArg>,
+    pub precision: Option<ConstantOrArg>,
+    pub vector_num_elts: Option<usize>,
+    pub length_modifier: Option<LengthModifier>,
+    pub conversion_spec: Option<ConversionSpecifier>,
 }
 
-fn parse_next_specifier(
+#[derive(Debug, Clone)]
+pub struct PeekableCharIndices<'a> {
+    inner: CharIndices<'a>,
+}
+
+impl<'a> PeekableCharIndices<'a> {
+    pub fn new(s: &'a str) -> Self {
+        Self {
+            inner: s.char_indices(),
+        }
+    }
+
+    pub fn peek(&self) -> Option<(usize, char)> {
+        match self.inner.as_str().chars().next() {
+            Some(c) => {
+                let i = self.inner.offset();
+                Some((i, c))
+            }
+            None => None,
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.inner.as_str()
+    }
+}
+
+impl<'a> std::iter::Iterator for PeekableCharIndices<'a> {
+    type Item = (usize, char);
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+
+    #[inline]
+    fn count(self) -> usize {
+        self.inner.count()
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
+    }
+
+    #[inline]
+    fn last(mut self) -> Option<(usize, char)> {
+        self.inner.next_back()
+    }
+}
+
+pub fn parse_next_specifier(
     // format_str: &str,
-    char_indices: &mut CharIndices<'_>,
+    char_indices: &mut PeekableCharIndices<'_>,
     arg_index: &mut usize,
 ) -> Result<Option<FormatStringSpecifier>, ParseSpecifierError> {
     const NO_SPECIFIER: usize = usize::MAX;
@@ -63,15 +124,14 @@ fn parse_next_specifier(
     }
 
     // Positional arg
-    specifier.arg_index = parse_positional_arg(&mut char_indices, start)?;
+    specifier.arg_index = parse_positional_arg(char_indices, start)?;
 
     // Privacy
     if let Some((_, c)) = char_indices.peek() {
-        if *c == '{' {
+        if c == '{' {
             char_indices.next(); // Skip past '{'
 
-            let (privacy_spec, mask_type) =
-                PrivacySpecifier::parse(format_str, &mut char_indices, start)?;
+            let (privacy_spec, mask_type) = PrivacySpecifier::parse(char_indices, start)?;
             specifier.privacy_spec = privacy_spec;
             specifier.mask_type = mask_type;
         }
@@ -91,7 +151,7 @@ fn parse_next_specifier(
 
     // Field width
     specifier.field_width = parse_field_width(
-        &mut char_indices,
+        char_indices,
         start,
         // If there's a positional arg found earlier
         if specifier.arg_index.is_some() {
@@ -109,7 +169,7 @@ fn parse_next_specifier(
         char_indices.next(); // Skip past '.'
 
         specifier.precision = parse_precision(
-            &mut char_indices,
+            char_indices,
             start,
             // If there's a positional arg found earlier
             if specifier.arg_index.is_some() {
@@ -124,66 +184,66 @@ fn parse_next_specifier(
     }
 
     // Vector modifier
-    specifier.vector_num_elts = parse_vector_modifier(&mut char_indices, start)?;
+    specifier.vector_num_elts = parse_vector_modifier(char_indices, start)?;
 
     // Length modifier
-    specifier.length_modifier = LengthModifier::parse(&mut char_indices, start)?;
+    specifier.length_modifier = LengthModifier::parse(char_indices, start)?;
 
     if let Some((_, '[')) = char_indices.peek() {
         // TODO: objective-c
     }
 
     if let Some((i, '\0')) = char_indices.peek() {
-        return Err(ParseSpecifierError::InteriorNul(*i));
+        return Err(ParseSpecifierError::InteriorNul(i));
     }
 
-    let mut k = ConversionSpecifier::InvalidSpecifier;
-    if let Some((_, c)) = char_indices.peek() {
-        k = ConversionSpecifier::new(*c);
-    }
-
-    println!("{:?}", k);
-
-    if k == ConversionSpecifier::InvalidSpecifier {
-        todo!(); // HandleInvalidPrintfConversionSpecifier
+    match char_indices.next() {
+        Some((i, c)) => match ConversionSpecifier::new(c) {
+            Some(conversion_spec) => specifier.conversion_spec = Some(conversion_spec),
+            None => return Err(ParseSpecifierError::InvalidConversionSpecifier(i)),
+        },
+        None => return Err(ParseSpecifierError::MissingConversionSpecifier),
     }
 
     Ok(Some(specifier))
 }
 
-pub fn parse_format_str(format_str: &str) {
-    let mut char_indices = format_str.char_indices().peekable();
-    let mut arg_index = 0usize;
+#[test]
+fn test_parse_next_specifier() {
+    let mut arg_index = 0;
 
-    loop {}
+    let mut char_indices = PeekableCharIndices::new("%");
+    assert_eq!(
+        parse_next_specifier(&mut char_indices, &mut arg_index),
+        Err(ParseSpecifierError::IncompleteSpecifier(0))
+    );
+
+    let mut char_indices = PeekableCharIndices::new("a%");
+    assert_eq!(
+        parse_next_specifier(&mut char_indices, &mut arg_index),
+        Err(ParseSpecifierError::IncompleteSpecifier(1))
+    );
+
+    let mut char_indices = PeekableCharIndices::new("aa%");
+    assert_eq!(
+        parse_next_specifier(&mut char_indices, &mut arg_index),
+        Err(ParseSpecifierError::IncompleteSpecifier(2))
+    );
 }
 
-// #[test]
-// fn test_parse_next_specifier() {
-//     let mut arg_index = 0;
-//     assert_eq!(
-//         parse_next_specifier("%", &mut arg_index),
-//         Err(ParseSpecifierError::IncompleteSpecifier(0))
-//     );
-//     assert_eq!(
-//         parse_next_specifier("a%", &mut arg_index),
-//         Err(ParseSpecifierError::IncompleteSpecifier(1))
-//     );
-//     assert_eq!(
-//         parse_next_specifier("aa%", &mut arg_index),
-//         Err(ParseSpecifierError::IncompleteSpecifier(2))
-//     );
-// }
+#[test]
+fn test_zero_for_positional_arg() {
+    let mut arg_index = 0;
 
-// #[test]
-// fn test_zero_for_positional_arg() {
-//     let mut arg_index = 0;
-//     assert_eq!(
-//         parse_next_specifier("%0", &mut arg_index),
-//         Err(ParseSpecifierError::IncompleteSpecifier(0))
-//     );
-//     assert_eq!(
-//         parse_next_specifier("%0$", &mut arg_index),
-//         Err(ParseSpecifierError::ZeroForPositionalArg(1, 2))
-//     );
-// }
+    let mut char_indices = PeekableCharIndices::new("%0");
+    assert_eq!(
+        parse_next_specifier(&mut char_indices, &mut arg_index),
+        Err(ParseSpecifierError::IncompleteSpecifier(0))
+    );
+
+    let mut char_indices = PeekableCharIndices::new("%0$");
+    assert_eq!(
+        parse_next_specifier(&mut char_indices, &mut arg_index),
+        Err(ParseSpecifierError::ZeroForPositionalArg(1, 2))
+    );
+}

@@ -1,7 +1,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(non_camel_case_types)]
 pub enum ConversionSpecifier {
-    InvalidSpecifier,
     PercentArg,
     AArg,
     EArg,
@@ -38,51 +37,52 @@ pub enum ConversionSpecifier {
 }
 
 impl ConversionSpecifier {
-    pub fn new(c: char) -> Self {
+    pub fn new(c: char) -> Option<Self> {
         match c {
-            '%' => ConversionSpecifier::PercentArg,
-            'A' => ConversionSpecifier::AArg,
-            'E' => ConversionSpecifier::EArg,
-            'F' => ConversionSpecifier::FArg,
-            'G' => ConversionSpecifier::GArg,
-            'X' => ConversionSpecifier::XArg,
-            'a' => ConversionSpecifier::aArg,
-            'c' => ConversionSpecifier::cArg,
-            'd' => ConversionSpecifier::dArg,
-            'e' => ConversionSpecifier::eArg,
-            'f' => ConversionSpecifier::fArg,
-            'g' => ConversionSpecifier::gArg,
-            'i' => ConversionSpecifier::iArg,
-            'n' => ConversionSpecifier::nArg,
-            'o' => ConversionSpecifier::oArg,
-            'p' => ConversionSpecifier::pArg,
-            's' => ConversionSpecifier::sArg,
-            'u' => ConversionSpecifier::uArg,
-            'x' => ConversionSpecifier::xArg,
+            '%' => Some(ConversionSpecifier::PercentArg),
+            'A' => Some(ConversionSpecifier::AArg),
+            'E' => Some(ConversionSpecifier::EArg),
+            'F' => Some(ConversionSpecifier::FArg),
+            'G' => Some(ConversionSpecifier::GArg),
+            'X' => Some(ConversionSpecifier::XArg),
+            'a' => Some(ConversionSpecifier::aArg),
+            'c' => Some(ConversionSpecifier::cArg),
+            'd' => Some(ConversionSpecifier::dArg),
+            'e' => Some(ConversionSpecifier::eArg),
+            'f' => Some(ConversionSpecifier::fArg),
+            'g' => Some(ConversionSpecifier::gArg),
+            'i' => Some(ConversionSpecifier::iArg),
+            'n' => Some(ConversionSpecifier::nArg),
+            'o' => Some(ConversionSpecifier::oArg),
+            'p' => Some(ConversionSpecifier::pArg),
+            's' => Some(ConversionSpecifier::sArg),
+            'u' => Some(ConversionSpecifier::uArg),
+            'x' => Some(ConversionSpecifier::xArg),
             // C23.
-            'b' => ConversionSpecifier::bArg,
-            'B' => ConversionSpecifier::BArg,
+            'b' => Some(ConversionSpecifier::bArg),
+            'B' => Some(ConversionSpecifier::BArg),
             // POSIX specific.
-            'C' => ConversionSpecifier::CArg,
-            'S' => ConversionSpecifier::SArg,
+            'C' => Some(ConversionSpecifier::CArg),
+            'S' => Some(ConversionSpecifier::SArg),
             // Apple extension for os_log
-            'P' => ConversionSpecifier::PArg,
+            'P' => Some(ConversionSpecifier::PArg),
             // Objective-C.
-            '@' => ConversionSpecifier::ObjCObjArg,
+            '@' => Some(ConversionSpecifier::ObjCObjArg),
             // Glibc specific.
-            'm' => ConversionSpecifier::PrintErrno,
+            'm' => Some(ConversionSpecifier::PrintErrno),
 
             // Apple-specific.
-            'D' => ConversionSpecifier::DArg,
-            'O' => ConversionSpecifier::OArg,
-            'U' => ConversionSpecifier::UArg,
+            'D' => Some(ConversionSpecifier::DArg),
+            'O' => Some(ConversionSpecifier::OArg),
+            'U' => Some(ConversionSpecifier::UArg),
 
             // ISO/IEC TR 18037 (fixed-point) specific.
-            'r' => ConversionSpecifier::rArg,
-            'k' => ConversionSpecifier::kArg,
-            'K' => ConversionSpecifier::KArg,
-            'R' => ConversionSpecifier::RArg,
-            _ => ConversionSpecifier::InvalidSpecifier,
+            'r' => Some(ConversionSpecifier::rArg),
+            'k' => Some(ConversionSpecifier::kArg),
+            'K' => Some(ConversionSpecifier::KArg),
+            'R' => Some(ConversionSpecifier::RArg),
+
+            _ => None,
         }
     }
 }

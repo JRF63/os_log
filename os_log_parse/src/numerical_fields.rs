@@ -1,8 +1,6 @@
-use crate::ParseSpecifierError;
+use crate::{ConstantOrArg, ParseSpecifierError, PeekableCharIndices};
 
-fn parse_amount(
-    char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
-) -> Option<usize> {
+fn parse_amount(char_indices: &mut PeekableCharIndices<'_>) -> Option<ConstantOrArg> {
     let mut position = 0usize;
     let mut has_digits = false;
 
@@ -14,7 +12,7 @@ fn parse_amount(
             }
             None => {
                 if has_digits {
-                    return Some(position);
+                    return Some(ConstantOrArg::Constant(position));
                 } else {
                     break;
                 }
@@ -27,11 +25,11 @@ fn parse_amount(
 }
 
 fn parse_non_position_amount(
-    char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
+    char_indices: &mut PeekableCharIndices<'_>,
     start: usize,
     arg_index: &mut usize,
-) -> Result<Option<usize>, ParseSpecifierError> {
-    let Some(&(_, c)) = char_indices.peek() else {
+) -> Result<Option<ConstantOrArg>, ParseSpecifierError> {
+    let Some((_, c)) = char_indices.peek() else {
         return Err(ParseSpecifierError::IncompleteSpecifier(start));
     };
     let field_width = if c == '*' {
@@ -42,7 +40,7 @@ fn parse_non_position_amount(
         *arg_index += 1;
 
         // Return stored arg_index
-        Some(tmp)
+        Some(ConstantOrArg::Arg(tmp))
     } else {
         parse_amount(char_indices)
     };
@@ -50,10 +48,10 @@ fn parse_non_position_amount(
 }
 
 fn parse_position_amount(
-    char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
+    char_indices: &mut PeekableCharIndices<'_>,
     start: usize,
-) -> Result<Option<usize>, ParseSpecifierError> {
-    let Some(&(pos_arg_start, c)) = char_indices.peek() else {
+) -> Result<Option<ConstantOrArg>, ParseSpecifierError> {
+    let Some((pos_arg_start, c)) = char_indices.peek() else {
         return Err(ParseSpecifierError::IncompleteSpecifier(start));
     };
 
@@ -67,18 +65,18 @@ fn parse_position_amount(
             return Err(ParseSpecifierError::IncompleteSpecifier(start));
         };
         match (amount, next_char == '$') {
-            (Some(0), true) => {
+            (Some(ConstantOrArg::Constant(0)), true) => {
                 // Input was *0$
                 return Err(ParseSpecifierError::ZeroForPositionalArg(
                     pos_arg_start,
                     next_i,
                 ));
             }
-            (Some(position), true) => {
+            (Some(ConstantOrArg::Constant(position)), true) => {
                 *char_indices = pos_arg_char_indices;
-                Some(position)
+                Some(ConstantOrArg::Arg(position))
             }
-            (None, _) | (_, false) => {
+            (Some(ConstantOrArg::Arg(_)), _) | (None, _) | (_, false) => {
                 return Err(ParseSpecifierError::InvalidPosition(pos_arg_start, next_i));
             }
         }
@@ -90,10 +88,10 @@ fn parse_position_amount(
 }
 
 pub fn parse_positional_arg(
-    char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
+    char_indices: &mut PeekableCharIndices<'_>,
     start: usize,
 ) -> Result<Option<usize>, ParseSpecifierError> {
-    if let Some(&(i, _)) = char_indices.peek() {
+    if let Some((i, _)) = char_indices.peek() {
         let pos_arg_start = i;
 
         let mut pos_arg_char_indices = char_indices.clone();
@@ -102,32 +100,48 @@ pub fn parse_positional_arg(
             return Err(ParseSpecifierError::IncompleteSpecifier(start));
         };
 
-        if let Some(position) = amount
-            && next_char == '$'
-        {
-            // Input was %0$ even though this starts at %1$
-            if position == 0 {
-                return Err(ParseSpecifierError::ZeroForPositionalArg(
-                    pos_arg_start,
-                    next_i,
-                ));
-            }
+        match amount {
+            Some(ConstantOrArg::Constant(position)) if next_char == '$' => {
+                // Input was %0$ even though this starts at %1$
+                if position == 0 {
+                    return Err(ParseSpecifierError::ZeroForPositionalArg(
+                        pos_arg_start,
+                        next_i,
+                    ));
+                }
 
-            *char_indices = pos_arg_char_indices;
-            Ok(Some(position - 1))
-        } else {
-            Ok(None)
+                *char_indices = pos_arg_char_indices;
+                Ok(Some(position - 1))
+            }
+            _ => todo!(),
         }
+
+        // if let Some(position) = amount
+        //     && next_char == '$'
+        // {
+        //     // Input was %0$ even though this starts at %1$
+        //     if position == 0 {
+        //         return Err(ParseSpecifierError::ZeroForPositionalArg(
+        //             pos_arg_start,
+        //             next_i,
+        //         ));
+        //     }
+
+        //     *char_indices = pos_arg_char_indices;
+        //     Ok(Some(position - 1))
+        // } else {
+        //     Ok(None)
+        // }
     } else {
         Err(ParseSpecifierError::IncompleteSpecifier(start))
     }
 }
 
 pub fn parse_field_width(
-    char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
+    char_indices: &mut PeekableCharIndices<'_>,
     start: usize,
     arg_index: Option<&mut usize>,
-) -> Result<Option<usize>, ParseSpecifierError> {
+) -> Result<Option<ConstantOrArg>, ParseSpecifierError> {
     match arg_index {
         Some(arg_index) => parse_non_position_amount(char_indices, start, arg_index),
         None => parse_position_amount(char_indices, start),
@@ -135,15 +149,15 @@ pub fn parse_field_width(
 }
 
 pub fn parse_precision(
-    char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
+    char_indices: &mut PeekableCharIndices<'_>,
     start: usize,
     arg_index: Option<&mut usize>,
-) -> Result<Option<usize>, ParseSpecifierError> {
+) -> Result<Option<ConstantOrArg>, ParseSpecifierError> {
     parse_field_width(char_indices, start, arg_index)
 }
 
 pub fn parse_vector_modifier(
-    _char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
+    _char_indices: &mut PeekableCharIndices<'_>,
     _start: usize,
 ) -> Result<Option<usize>, ParseSpecifierError> {
     // TODO: Maybe support OpenCL

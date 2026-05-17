@@ -1,4 +1,6 @@
-use crate::ParseSpecifierError;
+use std::sync::LazyLock;
+
+use crate::{ParseSpecifierError, PeekableCharIndices};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrivacySpecifier {
@@ -9,33 +11,29 @@ pub enum PrivacySpecifier {
 
 impl PrivacySpecifier {
     pub fn parse(
-        format_str: &str,
-        char_indices: &mut std::iter::Peekable<std::str::CharIndices<'_>>,
+        char_indices: &mut PeekableCharIndices<'_>,
         start: usize,
     ) -> Result<(Option<PrivacySpecifier>, Option<String>), ParseSpecifierError> {
-        let pattern = concat!(
-            "^[[:space:]]*",
-            "(private|public|sensitive|mask\\.[^[:space:],}]*)",
-            "[[:space:]]*(,|})"
-        );
-        let re = regex::Regex::new(pattern).unwrap();
+        static REGEX: LazyLock<regex::Regex> = LazyLock::new(|| {
+            let pattern = concat!(
+                "^[[:space:]]*",
+                "(private|public|sensitive|mask\\.[^[:space:],}]*)",
+                "[[:space:]]*(,|})"
+            );
+            regex::Regex::new(pattern).unwrap()
+        });
 
         let mut privacy_spec = None;
         let mut mask_type = None;
 
+        // Evaluate the `LazyLock` outside the while loop for efficiency
+        let re = LazyLock::force(&REGEX);
+
         let mut stop_parsing_privacy_spec = false;
         while !stop_parsing_privacy_spec {
-            // Get current index for slicing
-            let mut get_current_index = || -> Result<usize, ParseSpecifierError> {
-                match char_indices.peek() {
-                    Some((i, _)) => Ok(*i),
-                    None => Err(ParseSpecifierError::IncompleteSpecifier(start)),
-                }
-            };
+            let char_indices_clone = char_indices.clone();
 
-            char_indices.
-
-            if let Some(mat) = re.captures(&format_str[(get_current_index()?)..]) {
+            if let Some(mat) = re.captures(char_indices_clone.as_str()) {
                 let full_match = mat.get(0).unwrap();
                 // TODO: Optimize this. `std::str::Chars` has an `Iterator::advance_by` impl.
                 for _ in 0..full_match.as_str().chars().count() {
@@ -85,8 +83,8 @@ impl PrivacySpecifier {
 }
 
 #[cfg(test)]
-fn gen_char_indices<'a>(format_str: &'a str) -> std::iter::Peekable<std::str::CharIndices<'a>> {
-    let mut char_indices = format_str.char_indices().peekable();
+fn gen_char_indices<'a>(format_str: &'a str) -> PeekableCharIndices<'a> {
+    let mut char_indices = PeekableCharIndices::new(format_str);
     char_indices.next();
     char_indices.next();
     char_indices
@@ -99,21 +97,21 @@ fn test_parse_privacy_specifier_basic() {
     let format_str = "%{public}s";
     let mut char_indices = gen_char_indices(format_str);
     assert_eq!(
-        PrivacySpecifier::parse(format_str, &mut char_indices, start),
+        PrivacySpecifier::parse(&mut char_indices, start),
         Ok((Some(PrivacySpecifier::Public), None))
     );
 
     let format_str = "%{public, private}s";
     let mut char_indices = gen_char_indices(format_str);
     assert_eq!(
-        PrivacySpecifier::parse(format_str, &mut char_indices, start),
+        PrivacySpecifier::parse(&mut char_indices, start),
         Ok((Some(PrivacySpecifier::Private), None))
     );
 
     let format_str = "%{public, private, sensitive}s";
     let mut char_indices = gen_char_indices(format_str);
     assert_eq!(
-        PrivacySpecifier::parse(format_str, &mut char_indices, start),
+        PrivacySpecifier::parse(&mut char_indices, start),
         Ok((Some(PrivacySpecifier::Sensitive), None))
     );
 }
@@ -125,21 +123,21 @@ fn test_parse_privacy_specifier_ignore_others() {
     let format_str = "%{darwin.errno}d";
     let mut char_indices = gen_char_indices(format_str);
     assert_eq!(
-        PrivacySpecifier::parse(format_str, &mut char_indices, start),
+        PrivacySpecifier::parse(&mut char_indices, start),
         Ok((None, None))
     );
 
     let format_str = "%{public, darwin.errno}d";
     let mut char_indices = gen_char_indices(format_str);
     assert_eq!(
-        PrivacySpecifier::parse(format_str, &mut char_indices, start),
+        PrivacySpecifier::parse(&mut char_indices, start),
         Ok((Some(PrivacySpecifier::Public), None))
     );
 
     let format_str = "%{darwin.errno, public}d";
     let mut char_indices = gen_char_indices(format_str);
     assert_eq!(
-        PrivacySpecifier::parse(format_str, &mut char_indices, start),
+        PrivacySpecifier::parse(&mut char_indices, start),
         Ok((Some(PrivacySpecifier::Public), None))
     );
 }
