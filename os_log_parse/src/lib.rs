@@ -139,9 +139,11 @@ pub fn parse_next_specifier(
         return Err(ParseSpecifierError::IncompleteSpecifier(start));
     }
 
-    for (_, c) in char_indices.by_ref() {
+    while let Some((_, c)) = char_indices.peek() {
         match c {
-            '\'' | '-' | '+' | ' ' | '#' | '0' => (),
+            '\'' | '-' | '+' | ' ' | '#' | '0' => {
+                char_indices.next();
+            }
             _ => break,
         }
     }
@@ -203,6 +205,13 @@ pub fn parse_next_specifier(
             None => return Err(ParseSpecifierError::InvalidConversionSpecifier(i)),
         },
         None => return Err(ParseSpecifierError::MissingConversionSpecifier),
+    }
+
+    // TODO: This logic seems wrong. Should be:
+    // if (CS.consumesDataArgument() && !FS.usesPositionalArg())
+    if specifier.arg_index.is_none() {
+        specifier.arg_index = Some(*arg_index);
+        *arg_index += 1;
     }
 
     Ok(Some(specifier))

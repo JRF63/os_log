@@ -113,25 +113,9 @@ pub fn parse_positional_arg(
                 *char_indices = pos_arg_char_indices;
                 Ok(Some(position - 1))
             }
+            None => Ok(None),
             _ => todo!(),
         }
-
-        // if let Some(position) = amount
-        //     && next_char == '$'
-        // {
-        //     // Input was %0$ even though this starts at %1$
-        //     if position == 0 {
-        //         return Err(ParseSpecifierError::ZeroForPositionalArg(
-        //             pos_arg_start,
-        //             next_i,
-        //         ));
-        //     }
-
-        //     *char_indices = pos_arg_char_indices;
-        //     Ok(Some(position - 1))
-        // } else {
-        //     Ok(None)
-        // }
     } else {
         Err(ParseSpecifierError::IncompleteSpecifier(start))
     }

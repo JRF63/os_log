@@ -2,10 +2,12 @@ use os_log_parse::{
     ConstantOrArg, ConversionSpecifier, ParseSpecifierError, PeekableCharIndices,
     parse_next_specifier,
 };
-use quote::quote;
+use proc_macro2::TokenStream;
+use quote::{ToTokens, quote};
 use syn::{
     Expr, LitStr, Token,
     parse::{Parse, ParseStream},
+    parse_quote,
     punctuated::Punctuated,
 };
 
@@ -40,7 +42,6 @@ pub fn os_log_format_buffer_size(
     let args = &shared_args.args;
     let layout = parse_format_str(&format_str, args).expect("TODO handle error");
 
-    // todo!();
     Ok(quote! { 12 })
 }
 
@@ -218,10 +219,14 @@ pub fn parse_format_str(
         }
 
         match spec.privacy_spec {
-            Some(os_log_parse::PrivacySpecifier::Public) => data.flags |= OSLogBufferItem::PUBLIC,
-            Some(os_log_parse::PrivacySpecifier::Private) => data.flags |= OSLogBufferItem::PRIVATE,
+            Some(os_log_parse::PrivacySpecifier::Public) => {
+                data.flags |= OSLogBufferItem::PUBLIC;
+            }
+            Some(os_log_parse::PrivacySpecifier::Private) => {
+                data.flags |= OSLogBufferItem::PRIVATE;
+            }
             Some(os_log_parse::PrivacySpecifier::Sensitive) => {
-                data.flags |= OSLogBufferItem::SENSITIVE
+                data.flags |= OSLogBufferItem::SENSITIVE;
             }
             None => (), // TODO: Verify if this is correct
         }
@@ -259,6 +264,18 @@ pub fn parse_format_str(
         add_field(data.field_width, ArgDataKind::Scalar);
         add_field(data.precision, ArgDataKind::Scalar);
         add_field(data.count, ArgDataKind::Count);
+
+        if let Some(const_value) = data.size {
+            let mut item = OSLogBufferItem::new(
+                ArgDataKind::Count,
+                None,
+                LayoutSize::Concrete(std::mem::size_of::<std::ffi::c_int>()),
+                data.flags,
+                None,
+            );
+            item.const_value = const_value;
+            layout_items.push(item);
+        }
 
         if let Some(kind) = data.kind {
             let expr = data.expr.unwrap();
